@@ -1,4 +1,7 @@
-// Tiny JSON-file user store: accounts, sessions and the paper-money "reserve" (bank).
+// Tiny user store: accounts, sessions and the paper-money "reserve" (bank).
+// Kept in memory and saved as one JSON document, either to a local file or, when
+// UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are set (hosting with no
+// lasting disk, e.g. Render's free plan), to an Upstash Redis key over its REST API.
 // Daily refill: once per day at RESET_HOUR (server local time) every reserve below
 // RESERVE_FLOOR is topped back up to RESERVE_FLOOR. Applied lazily on access and by a sweep.
 
@@ -24,27 +27,63 @@ export function nextBoundary(now = Date.now()) {
 
 const hash = (pw, salt) => scryptSync(pw, salt, 64);
 
+// Minimal Upstash Redis client: one command per HTTPS request.
+function redisClient(url, token) {
+  return async (...cmd) => {
+    const r = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(cmd) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error('Upstash: ' + (j.error || r.status));
+    return j.result;
+  };
+}
+
 export class Store {
-  constructor(file) {
+  constructor(file, redis = null) {
     this.file = file;
+    this.redis = redis;
+    this.key = process.env.REDIS_KEY || 'pokernight:users';
     this.data = { users: {}, tokens: {} };
-    try {
-      this.data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch { /* fresh store */ }
     this.saveTimer = null;
+    this.writing = Promise.resolve();
+  }
+
+  // Open the store from Redis if it is configured, otherwise from the JSON file.
+  static async open(file, env = process.env) {
+    const url = env.UPSTASH_REDIS_REST_URL, token = env.UPSTASH_REDIS_REST_TOKEN;
+    const s = new Store(file, url && token ? redisClient(url.replace(/\/+$/, ''), token) : null);
+    if (s.redis) {
+      const raw = await s.redis('GET', s.key); // throws if the database can't be reached: better than starting empty
+      if (raw) s.data = JSON.parse(raw);
+      console.log(`Accounts: Upstash Redis (${Object.keys(s.data.users).length} users)`);
+    } else {
+      try { s.data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* fresh store */ }
+      console.log(`Accounts: ${file} (${Object.keys(s.data.users).length} users)`);
+    }
+    s.data.users ||= {}; s.data.tokens ||= {};
+    return s;
   }
 
   save() {
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.flush(), 200);
+    this.saveTimer = setTimeout(() => this.flush(), this.redis ? 1000 : 200);
   }
 
+  // Writes the whole document. Redis writes are queued so they land in order.
   flush() {
     clearTimeout(this.saveTimer);
+    const json = JSON.stringify(this.data, null, this.redis ? 0 : 2);
+    if (this.redis) {
+      this.writing = this.writing.then(() => this.redis('SET', this.key, json)).catch((e) => {
+        console.error('Saving accounts failed, retrying:', e.message);
+        this.save();
+      });
+      return this.writing;
+    }
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    fs.writeFileSync(tmp, json);
     fs.renameSync(tmp, this.file);
+    return Promise.resolve();
   }
 
   byEmail(email) {

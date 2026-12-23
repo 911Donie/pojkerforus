@@ -12,6 +12,21 @@ npm test           # evaluator, side pots, 400 simulated hands, peekCards and re
 
 Others on your network can join at `http://<your-ip>:3000`.
 
+## Play online with friends (free: Render + Upstash)
+
+The game keeps a live connection open to every player, so it needs a host that runs a server all the time. Vercel and other serverless hosts can't do that. Render's free plan can.
+
+1. **Database for accounts.** Sign up at [upstash.com](https://upstash.com), create a free **Redis** database, open it, and copy the **REST URL** and **REST token** (under *REST API*). Render's free disk is wiped on every restart, so accounts live here instead.
+2. **Deploy.** On [render.com](https://render.com), choose **New → Blueprint**, connect this GitHub repo, and paste the two Upstash values when asked. Render reads `render.yaml`, installs, and starts the game.
+3. **Share.** Open your link (like `https://pojkerforus.onrender.com`), sign up, sit at a table, and press **Invite** to copy a link to that table. Friends who open it go straight to that table's buy-in after signing in.
+
+Free plan notes: the service sleeps after 15 minutes with no visitors, and the first visit after that takes about a minute to wake it. Anything happening at a table when it sleeps is lost, but chips on the table go back to each player's reserve.
+
+To bring over the accounts from your own computer, run this once with the two Upstash values set:
+```bash
+UPSTASH_REDIS_REST_URL=... UPSTASH_REDIS_REST_TOKEN=... npm run import-accounts
+```
+
 ## How it works
 
 | Feature | Where |
@@ -32,7 +47,7 @@ Others on your network can join at `http://<your-ip>:3000`.
 | First-person 3D table, a small spotlight on every occupied seat and a bright one on whoever is acting, cards and chips. Kick a bot with *− Bot* or the KICK tag on its seat | `public/js/scene.js`, `public/js/textures.js` |
 | **Private hand hint**: your best hand so far, with its cards glowing (only your client ever sees your cards) | `renderHint()` in `public/js/app.js` |
 
-Data lives in `data/users.json`. Settings: `PORT` (default 3000), `RESET_HOUR` (default 6),
+Data lives in `data/users.json`, or in Upstash Redis when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set. Settings: `PORT` (default 3000), `RESET_HOUR` (default 6, server time zone, set with `TZ`),
 `DATA_FILE` (another user store, e.g. for a test server) and `TURN_MS` (turn timer; testing only, default 20000).
 
 Settings menu (⚙ in game): sound effects, best-hand hint, hand log.

@@ -75,10 +75,11 @@ function connect() {
   socket.on('me', (u) => {
     me = u;
     renderWallet();
+    followInvite();
     if (!u.tableId && !$('game').classList.contains('hidden')) screen('lobby');
     if (!u.tableId && $('lobby').classList.contains('hidden') && $('game').classList.contains('hidden')) screen('lobby');
   });
-  socket.on('tables', (t) => { tables = t; renderTables(); });
+  socket.on('tables', (t) => { tables = t; renderTables(); followInvite(); });
   socket.on('state', onState);
   socket.on('peekCards', (ev) => scene?.onPeekEvent(ev));
   socket.on('event', onEvent);
@@ -128,10 +129,28 @@ function renderTables() {
     </div>`).join('');
 }
 
-$('table-list').addEventListener('click', async (e) => {
+$('table-list').addEventListener('click', (e) => {
   const id = e.target.closest('[data-join]')?.dataset.join;
-  if (!id) return;
+  if (id) joinTable(id);
+});
+
+// Invite links look like https://your-site/?table=velvet: after sign-in they open that table's buy-in.
+let invite = new URLSearchParams(location.search).get('table');
+function followInvite() {
+  if (!invite || !me || !tables.length) return;
+  const id = invite;
+  invite = null;
+  history.replaceState(null, '', location.pathname);
   const t = tables.find((x) => x.id === id);
+  if (!t) return toast("That invite is for a table that doesn't exist.");
+  if (me.tableId && me.tableId !== id) return toast(`You're already seated at another table. Leave it first to join ${t.name}.`);
+  joinTable(id);
+}
+
+async function joinTable(id) {
+  const t = tables.find((x) => x.id === id);
+  if (!t) return;
+  if (t.players.length >= t.size && me.tableId !== id) return toast(`${t.name} is full.`);
   if (me.tableId === id) return emit('join', { tableId: id });
   const max = Math.min(t.maxBuy, me.reserve);
   if (max < t.minBuy) return toast(`You need at least ${fmt(t.minBuy)} in your reserve for this table.`);
@@ -141,7 +160,7 @@ $('table-list').addEventListener('click', async (e) => {
     min: t.minBuy, max, value: Math.min(max, Math.max(t.minBuy, Math.round(t.maxBuy / 2))), step: t.bb, ok: 'Sit down',
   });
   if (amount) emit('join', { tableId: id, buyIn: amount });
-});
+}
 
 // ---------------- avatar ----------------
 let preview = null;
@@ -417,6 +436,16 @@ $('btn-kick').addEventListener('click', () => {
 });
 $('btn-sit').addEventListener('click', () => emit(mySeat()?.sitOut ? 'sitback' : 'sitout'));
 $('btn-leave').addEventListener('click', () => emit('leave'));
+$('btn-invite').addEventListener('click', async () => {
+  if (!state) return;
+  const link = `${location.origin}/?table=${encodeURIComponent(state.id)}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('Invite link copied. Send it to your friends.');
+  } catch {
+    window.prompt('Copy this invite link and send it to your friends:', link);
+  }
+});
 
 // my 20-second countdown (driven by the server's deadline)
 const RING_C = 2 * Math.PI * 15;

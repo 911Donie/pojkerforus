@@ -13,13 +13,26 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_GRACE_MS = 60_000;
 
-const store = new Store(process.env.DATA_FILE || path.join(root, 'data', 'users.json'));
+const store = await Store.open(process.env.DATA_FILE || path.join(root, 'data', 'users.json'));
 for (const [name, amt] of store.refundSeated()) console.log(`Returned ${amt} table chips to ${name}'s reserve`);
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.json());
+app.set('trust proxy', 1); // behind the host's proxy (Render etc.): real client IPs for rate limits
+app.use(express.json({ limit: '20kb' }));
+app.get('/healthz', (req, res) => res.send('ok'));
+
+// Sign-up / sign-in rate limit: 20 attempts per IP per 10 minutes.
+const authHits = new Map();
+const authLimit = (req, res, next) => {
+  const now = Date.now(), k = req.ip;
+  const h = (authHits.get(k) || []).filter((t) => now - t < 10 * 60_000);
+  if (h.length >= 20) return res.status(429).json({ error: 'Too many attempts. Wait a few minutes and try again.' });
+  h.push(now); authHits.set(k, h);
+  next();
+};
+setInterval(() => { const now = Date.now(); for (const [k, h] of authHits) if (h.every((t) => now - t >= 10 * 60_000)) authHits.delete(k); }, 10 * 60_000).unref();
 app.use(express.static(path.join(root, 'public')));
 app.use('/shared', express.static(path.join(root, 'shared')));
 app.use('/vendor/three', express.static(path.join(root, 'node_modules', 'three', 'build')));
@@ -33,14 +46,14 @@ app.get('/api/assets', (req, res) => {
 // ---------------- auth API ----------------
 const authUser = (req) => store.userByToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
 
-app.post('/api/register', (req, res) => {
+app.post('/api/register', authLimit, (req, res) => {
   try {
     const u = store.createUser(req.body || {});
     res.json({ token: store.issueToken(u.id), user: store.publicUser(u) });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-app.post('/api/login', (req, res) => {
+app.post('/api/login', authLimit, (req, res) => {
   try {
     const u = store.login(req.body?.email, req.body?.password);
     res.json({ token: store.issueToken(u.id), user: store.publicUser(u) });
@@ -289,8 +302,8 @@ io.on('connection', (socket) => {
 setInterval(() => { for (const id of store.sweepResets()) emitMe(id); }, 60_000);
 
 // On shutdown, save. Seated players' chips are refunded from their recorded amount on next start.
-function shutdown() {
-  store.flush();
+async function shutdown() {
+  await Promise.race([store.flush(), new Promise((r) => setTimeout(r, 5000))]);
   process.exit(0);
 }
 process.on('SIGINT', shutdown);

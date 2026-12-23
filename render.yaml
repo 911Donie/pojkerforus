@@ -1,0 +1,22 @@
+# Render Blueprint: New > Blueprint in the Render dashboard, pick this repo.
+services:
+  - type: web
+    name: pojkerforus
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      # Accounts are kept in Upstash Redis, because Render's free disk is wiped on every restart.
+      # Paste both values from the Upstash console (your database > REST API).
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      # Daily reserve refill happens at RESET_HOUR in this time zone.
+      - key: TZ
+        value: Asia/Kolkata
+      - key: RESET_HOUR
+        value: "6"
