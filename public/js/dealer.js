@@ -431,7 +431,7 @@ export class Dealer {
 }
 
 // ---- imported marionette (public/models/dealer.glb) ----
-const MODEL_HEIGHT = 1.78; // standing, like a croupier
+const MODEL_HEIGHT = 1.78 * 1.35; // standing, like a croupier (same 1.35x scale as the players)
 const MODEL_FORWARD = 0.24; // from the dealer anchor toward the table
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Z_AXIS = new THREE.Vector3(0, 0, 1);

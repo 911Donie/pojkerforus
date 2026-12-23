@@ -8,17 +8,19 @@ import {
 import { Card3D, qFlat, qTilt } from './cards.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Dealer } from './dealer.js';
-import { Avatar } from './avatars.js';
+import { Avatar, AV_SCALE } from './avatars.js';
 import { smooth } from './ik.js';
 import { DEAL } from '/shared/timing.js';
 import { sfx } from './sound.js';
 
-const TY = 0.76; // felt height (m)
-const SIZE = 1.15; // table scale
+// Characters and their chairs are drawn AV_SCALE (1.35x) life size; the table top rises with
+// them so it stays at the same height relative to a seated player.
+const TY = 0.76 + 0.545 * (AV_SCALE - 1); // felt height (m): chair seat + the usual gap
+const SIZE = 1.725; // table scale (1.5x the original 1.15)
 const FELT_HL = 1.45 * SIZE; // felt half length
 const FELT_R = 0.72 * SIZE; // felt half width
 const RAIL = 0.17; // padded rail beyond the felt edge
-const SEAT_BACK = 0.3; // chair distance behind the rail
+const SEAT_BACK = 0.3 * AV_SCALE; // chair distance behind the rail
 const LOOK = new THREE.Vector3(0, TY, -0.32 * SIZE);
 const DEALER_POS = new THREE.Vector3(0, 0, -(FELT_R + RAIL + 0.45));
 
@@ -40,17 +42,21 @@ const LAYOUT = SEAT_ANGLES.map((d, k) => ({
   seat: edgeAt(d, -(RAIL + SEAT_BACK)), cards: edgeAt(d, 0.2), bet: edgeAt(d, 0.44),
   stack: edgeAt(d + (k === 0 ? 14 : 9), 0.17), btn: edgeAt(d - (k === 0 ? 14 : 11), 0.3), deg: d,
 }));
-const EYE = new THREE.Vector3(0, 1.24, LAYOUT[0].seat[1] + 0.06); // your character's eyes
+const HIP_Y = 0.6 * AV_SCALE; // seated hip height
+const EYE_Y = HIP_Y + 0.64 * AV_SCALE; // seated eye height
+const EYE = new THREE.Vector3(0, EYE_Y, LAYOUT[0].seat[1] + 0.06 * AV_SCALE); // your character's eyes
 // Third-person camera: behind and above your character, looking over its head at the table.
 // While you hold your cards up it rises over the head and looks down into your hands, and
 // your character fades to see-through (only on your screen) so its head doesn't hide them.
-const CAM_BACK = new THREE.Vector3(0, 2.2, LAYOUT[0].seat[1] + 1.25);
-const CAM_PEEK = new THREE.Vector3(0.1, 1.8, LAYOUT[0].seat[1] + 0.1);
+// Over the right shoulder and high enough that your head never covers the board.
+const CAM_BACK = new THREE.Vector3(0.5, EYE_Y + 1.55, LAYOUT[0].seat[1] + 1.4);
+const CAM_LOOK = new THREE.Vector3(0, TY, -0.08 * SIZE - 0.25); // just beyond the board
+const CAM_PEEK = new THREE.Vector3(0.13, EYE_Y + 0.75, LAYOUT[0].seat[1] + 0.14);
 const POT_POS = new THREE.Vector3(0, TY, 0.17 * SIZE);
 const MUCK_POS = new THREE.Vector3(0.24 * SIZE, TY + 0.002, -0.5 * SIZE);
 const BOARD_Z = -0.08 * SIZE;
 const MY_CARD_SCALE = 1.3;
-const PLATE_Y = 1.72;
+const PLATE_Y = HIP_Y + 1.12 * AV_SCALE; // name plates float just above the heads
 
 // ---------- the peekCards animation ----------
 // One timeline shared by every client: the pose comes only from the server timestamps of the
@@ -73,8 +79,8 @@ function peekCurve(p, now) {
 }
 // Seat-local pose of held cards: low in front of the chest, faces tilted toward the eyes.
 const HELD_LOCAL = (() => {
-  const center = new THREE.Vector3(0, TY + 0.27, 0.36);
-  const eye = new THREE.Vector3(0, 1.24, 0.06);
+  const center = new THREE.Vector3(0, HIP_Y + 0.43 * AV_SCALE, 0.36 * AV_SCALE);
+  const eye = new THREE.Vector3(0, EYE_Y, 0.06 * AV_SCALE);
   const n = eye.clone().sub(center).normalize();
   const up = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
   const back = up.clone().negate();
@@ -181,6 +187,7 @@ function buildChair() {
     g.add(leg);
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.scale.setScalar(AV_SCALE);
   return g;
 }
 
@@ -219,6 +226,7 @@ export class TableScene {
     this.look = { yaw: 0, pitch: 0, tyaw: 0, tpitch: 0 };
     this.lean = 0;
     this.peekAmt = 0;
+    this.firstPerson = false; // third person by default; see setView()
     this.peeks = new Map(); // seat index -> { seq, start, end } in server time (peekCards)
     this.clockSkew = 0; // server time - local time
     this.mine = null;
@@ -270,10 +278,11 @@ export class TableScene {
       rod.position.set(x, 0.6, 0);
       lamp.add(rod);
     }
-    lamp.position.set(0, 2.2, -0.05);
+    lamp.scale.set(SIZE / 1.15, 1, SIZE / 1.15);
+    lamp.position.set(0, TY + 1.9, -0.05);
     s.add(lamp);
-    const key = new THREE.SpotLight('#ffe6c0', 22, 6, 1.0, 0.6, 1.6);
-    key.position.set(0, 2.12, -0.05);
+    const key = new THREE.SpotLight('#ffe6c0', 34, 7, 1.05, 0.6, 1.6);
+    key.position.set(0, TY + 1.82, -0.05);
     key.target.position.set(0, TY, -0.05);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -282,21 +291,21 @@ export class TableScene {
     s.add(key, key.target);
     // red horror accents: rim light behind the dealer and low red washes at the room edges
     const rim = new THREE.PointLight('#ff1e1e', 6, 3.5, 1.8);
-    rim.position.set(0, 1.7, -2.0);
-    const dealerKey = new THREE.SpotLight('#dfe6ff', 9, 4, 0.45, 0.6, 1.5);
-    dealerKey.position.set(0, 2.6, -0.4);
-    dealerKey.target.position.set(0, 1.2, -1.34);
+    rim.position.set(0, 1.9, DEALER_POS.z - 0.65);
+    const dealerKey = new THREE.SpotLight('#dfe6ff', 11, 5, 0.45, 0.6, 1.5);
+    dealerKey.position.set(0, 3.0, DEALER_POS.z + 0.95);
+    dealerKey.target.position.set(0, 1.9, DEALER_POS.z);
     s.add(rim, dealerKey, dealerKey.target);
-    for (const x of [-3.2, 3.2]) {
-      const red = new THREE.PointLight('#a10d12', 1.6, 5, 1.5);
-      red.position.set(x, 0.6, -1.5);
+    for (const x of [-4.3, 4.3]) {
+      const red = new THREE.PointLight('#a10d12', 1.8, 6, 1.5);
+      red.position.set(x, 0.6, -2.0);
       s.add(red);
     }
     // distant bokeh
     const bokeh = new THREE.Group();
     for (let i = 0; i < 40; i++) {
       const a = Math.random() * Math.PI * 2;
-      const r = 6 + Math.random() * 3;
+      const r = 8 + Math.random() * 3;
       const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: ['#ff2a2a', '#ff7a3c', '#8a0f18', '#ffcf6b'][i % 4], transparent: true, opacity: 0.18 + Math.random() * 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
       m.position.set(Math.cos(a) * r, 0.8 + Math.random() * 2.5, Math.sin(a) * r - 1);
       m.scale.setScalar(0.3 + Math.random() * 0.6);
@@ -326,7 +335,7 @@ export class TableScene {
     apron.position.y = TY - 0.105;
     apron.castShadow = true;
     s.add(apron);
-    for (const x of [-0.8, 0.8]) {
+    for (const x of [-0.8 * SIZE / 1.15, 0.8 * SIZE / 1.15]) {
       const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.36, TY - 0.1, 32), new THREE.MeshStandardMaterial({ color: '#0e0e0e', metalness: 0.6, roughness: 0.35 }));
       ped.position.set(x, (TY - 0.1) / 2, 0);
       s.add(ped);
@@ -387,23 +396,23 @@ export class TableScene {
       this.scene.add(root);
       // a small spot per seat, from above the table edge, so every avatar is lit; it brightens
       // into the turn spotlight when that player acts
-      const spot = new THREE.SpotLight('#fff0d0', 0, 4.5, k === 0 ? 0.5 : 0.42, 0.6, 1.3);
-      if (k === 0) { spot.position.set(0, 2.6, EYE.z - 0.4); spot.target.position.set(0, TY, LAYOUT[0].cards[1]); }
-      else { spot.position.set(x * 0.72, 2.45, z * 0.72); spot.target.position.set(x, 0.95, z); }
+      const spot = new THREE.SpotLight('#fff0d0', 0, 5.5, k === 0 ? 0.5 : 0.42, 0.6, 1.3);
+      if (k === 0) { spot.position.set(0, EYE_Y + 1.35, EYE.z - 0.5); spot.target.position.set(0, TY, LAYOUT[0].cards[1]); }
+      else { spot.position.set(x * 0.72, EYE_Y + 1.25, z * 0.72); spot.target.position.set(x, HIP_Y + 0.35, z); }
       this.scene.add(spot, spot.target);
       if (k === 0) {
         // the camera sits behind you: a soft light from behind so your character isn't a silhouette
-        const fill = new THREE.PointLight('#ffe0b8', 2.2, 2.6, 1.6);
-        fill.position.set(0, 2.0, z + 0.75);
+        const fill = new THREE.PointLight('#ffe0b8', 2.6, 3.2, 1.6);
+        fill.position.set(0, EYE_Y + 0.75, z + 0.95);
         this.scene.add(fill);
       }
       let beam = null;
       if (k !== 0) {
         beam = new THREE.Mesh(
-          new THREE.ConeGeometry(0.5, 2.3, 40, 1, true),
+          new THREE.ConeGeometry(0.62, 2.7, 40, 1, true),
           new THREE.MeshBasicMaterial({ map: beamTexture(), color: '#fff0cc', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
         );
-        beam.position.set(x * 0.97, 1.75, z * 0.97);
+        beam.position.set(x * 0.97, 2.15, z * 0.97);
         this.scene.add(beam);
         const pool = new THREE.Mesh(new THREE.CircleGeometry(0.55, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
         pool.position.set(x * 0.97, 0.01, z * 0.97);
@@ -461,6 +470,28 @@ export class TableScene {
   canPeek() { return !!this.mine && this.mine.mode === 'cover'; }
 
   serverNow() { return Date.now() + this.clockSkew; }
+
+  // 'fpp' (through your character's eyes) or 'tpp' (behind your character).
+  get view() { return this.firstPerson ? 'fpp' : 'tpp'; }
+  setView(v) {
+    this.firstPerson = v === 'fpp';
+    this.look.tyaw = this.look.tpitch = 0;
+    if (this.state) this.syncAvatars(this.state); // rebuild your own character with or without its head
+  }
+
+  // One character per occupied seat; rebuilt when its character or the view changes.
+  syncAvatars(st) {
+    for (let i = 0; i < st.size; i++) {
+      const s = st.seats[i];
+      const so = this.seatObjs[this.rel(i)];
+      const firstPerson = this.firstPerson && so.k === 0 && st.mySeat >= 0; // first person hides your own head
+      const key = s ? `${s.avatar}|${firstPerson}` : '';
+      if (so.avatarKey === key) continue;
+      so.avatar?.dispose();
+      so.avatar = s ? new Avatar(s.avatar, so.root, { firstPerson }) : null;
+      so.avatarKey = key;
+    }
+  }
 
   // Is your own avatar holding its cards up right now?
   get peeking() {
@@ -562,18 +593,11 @@ export class TableScene {
       if (animateDeal) this.dealAnimation(st);
     }
 
+    this.syncAvatars(st); // you are seat k = 0 when seated; as a spectator that chair shows whoever sits there
     for (let i = 0; i < st.size; i++) {
       const s = st.seats[i];
       const so = this.seatObjs[this.rel(i)];
       so.seatIndex = i;
-      // you are seat k = 0 when seated; as a spectator that chair shows whoever sits there
-      const firstPerson = false; // third person: your own character is drawn in full
-      const key = s ? `${s.avatar}|${firstPerson}` : '';
-      if (so.avatarKey !== key) {
-        so.avatar?.dispose();
-        so.avatar = s ? new Avatar(s.avatar, so.root, { firstPerson }) : null;
-        so.avatarKey = key;
-      }
       const lay = LAYOUT[so.k];
       so.stack.setAmount(s ? s.stack : 0);
       so.stack.place(v3(lay.stack[0], lay.stack[1]), !prev);
@@ -814,6 +838,44 @@ export class TableScene {
     else this.potLabel.classList.add('hidden');
   }
 
+  // Name plates: project every one, then push overlapping plates apart so their text stays readable.
+  layoutPlates(items, clamp) {
+    const w = this.renderer.domElement.clientWidth, h = this.renderer.domElement.clientHeight;
+    const boxes = items.map(({ el, pos }) => {
+      const p = pos.clone().project(this.camera);
+      const behind = p.z > 1;
+      let x = ((p.x + 1) / 2) * w, y = ((1 - p.y) / 2) * h;
+      if (behind) x = x < w / 2 ? w - clamp.side : clamp.side;
+      el.classList.toggle('edge', behind || p.x < -1 || p.x > 1);
+      return { el, x, y, hw: el.offsetWidth / 2 + 3, hh: el.offsetHeight / 2 + 3 };
+    });
+    const fit = (b) => {
+      b.x = THREE.MathUtils.clamp(b.x, clamp.side + b.hw, w - clamp.side - b.hw);
+      b.y = THREE.MathUtils.clamp(b.y, clamp.top + b.hh, h - clamp.bottom - b.hh);
+    };
+    boxes.forEach(fit);
+    for (let pass = 0; pass < 8; pass++) {
+      let moved = false;
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i], b = boxes[j];
+        const ox = a.hw + b.hw - Math.abs(a.x - b.x), oy = a.hh + b.hh - Math.abs(a.y - b.y);
+        if (ox <= 0 || oy <= 0) continue;
+        moved = true;
+        // separate along the cheaper axis: sideways if they mostly sit side by side, else up/down
+        if (ox < oy) { const d = ox / 2 * (a.x < b.x ? -1 : 1); a.x += d; b.x -= d; }
+        else { const d = oy / 2 * (a.y < b.y ? -1 : 1); a.y += d; b.y -= d; }
+        fit(a); fit(b);
+      }
+      if (!moved) break;
+    }
+    for (const b of boxes) {
+      // ease toward the new spot so plates don't jitter as the camera moves
+      const s = b.el._pos || (b.el._pos = { x: b.x, y: b.y });
+      s.x += (b.x - s.x) * 0.35; s.y += (b.y - s.y) * 0.35;
+      b.el.style.transform = `translate(-50%, -50%) translate(${s.x}px, ${s.y}px)`;
+    }
+  }
+
   project(el, pos, yOff = 0, clamp = null) {
     const p = pos.clone().project(this.camera);
     const w = this.renderer.domElement.clientWidth;
@@ -848,14 +910,21 @@ export class TableScene {
     this.look.pitch += (this.look.tpitch - this.look.pitch) * (1 - Math.exp(-dt * 8));
     const pk = this.peekAmt;
     const ps = smooth(pk);
-    this.camera.position.copy(CAM_BACK).lerp(CAM_PEEK, ps);
-    this.camera.position.x += Math.sin(t * 0.4) * 0.006;
-    this.camera.position.y += Math.sin(t * 0.9) * 0.004 - this.lean * 0.05;
-    this.camera.position.z -= this.lean * 0.12;
     const heldAt = this.seatObjs[0].root.localToWorld(HELD_LOCAL.center.clone());
-    this.camera.lookAt(LOOK.clone().lerp(heldAt, ps * 0.82));
-    // your own character turns see-through while you read your cards, so its head doesn't hide them
-    this.seatObjs[0].avatar?.setOpacity(st && st.mySeat >= 0 ? 1 - 0.82 * ps : 1);
+    if (this.firstPerson) {
+      // your character's eyes; glance down at the cards (the board stays in view above them)
+      this.camera.position.set(Math.sin(t * 0.4) * 0.006, EYE.y + Math.sin(t * 0.9) * 0.004 - this.lean * 0.04 - ps * 0.07, EYE.z - this.lean * 0.08 - ps * 0.08);
+      this.camera.lookAt(LOOK.clone().lerp(heldAt, ps * 0.5));
+      this.seatObjs[0].avatar?.setOpacity(1);
+    } else {
+      this.camera.position.copy(CAM_BACK).lerp(CAM_PEEK, ps);
+      this.camera.position.x += Math.sin(t * 0.4) * 0.006;
+      this.camera.position.y += Math.sin(t * 0.9) * 0.004 - this.lean * 0.05;
+      this.camera.position.z -= this.lean * 0.15;
+      this.camera.lookAt(CAM_LOOK.clone().lerp(heldAt, ps * 0.82));
+      // your own character turns see-through while you read your cards, so its head doesn't hide them
+      this.seatObjs[0].avatar?.setOpacity(st && st.mySeat >= 0 ? 1 - 0.82 * ps : 1);
+    }
     this.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), -this.look.yaw * (1 - pk));
     this.camera.rotateX(-this.look.pitch * (1 - pk));
     if (this.debugCam) { this.camera.position.copy(this.debugCam.pos); this.camera.lookAt(this.debugCam.look); }
@@ -881,7 +950,7 @@ export class TableScene {
 
     // the dealer watches whoever is acting (or you)
     if (st) {
-      const tgt = st.toAct >= 0 ? this.seatWorld(st.toAct, 'seat', 1.35) : EYE;
+      const tgt = st.toAct >= 0 ? this.seatWorld(st.toAct, 'seat', EYE_Y) : EYE;
       this.dealer.lookAt(tgt);
     }
     this.dealer.update(dt, t);
@@ -894,13 +963,16 @@ export class TableScene {
     this.dust.rotation.y += dt * 0.01;
 
     if (st) {
-      const top = 64, bottom = innerWidth < 760 ? 150 : 200;
+      const top = 100, bottom = innerWidth < 760 ? 150 : 200; // clear of the table panel and buttons
+      const plates = [];
       for (const so of this.seatObjs) {
         const lay = LAYOUT[so.k];
-        if (so.k !== 0) this.project(so.plate, new THREE.Vector3(lay.seat[0], PLATE_Y, lay.seat[1]), 0, { side: 8, top, bottom });
+        if (so.k !== 0 && !so.plate.classList.contains('hidden')) plates.push({ el: so.plate, pos: new THREE.Vector3(lay.seat[0], PLATE_Y, lay.seat[1]) });
         this.project(so.bet, v3(lay.bet[0], lay.bet[1], TY + 0.02), 20);
       }
+      this.layoutPlates(plates, { side: 8, top, bottom });
       this.project(this.potLabel, POT_POS, 24);
+      this.potLabel.style.opacity = this.peekAmt > 0.2 ? '0' : ''; // keep it off your cards while you read them
       if ((this.plateTick = (this.plateTick || 0) + 1) % 6 === 0) this.updatePlates();
     }
     this.renderer.render(this.scene, this.camera);
@@ -953,7 +1025,7 @@ export class TableScene {
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(so.root.quaternion); // seat +x = holder's left
       for (const side of [1, -1]) {
         // at rest the forearms lie on the rail, wide apart (out of your own line of sight)
-        const wide = 0.22;
+        const wide = (so.k === 0 && this.firstPerson ? 0.34 : 0.22) * AV_SCALE;
         rest[side] = so.root.localToWorld(new THREE.Vector3(side * wide, TY + 0.13 + Math.sin(t * 1.3 + side + so.k) * 0.004, RAIL + SEAT_BACK - 0.1));
         const c = cards?.[side === 1 ? 0 : 1];
         if (c) {

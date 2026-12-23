@@ -236,6 +236,7 @@ function onState(st) {
     screen('game');
     scene = new TableScene($('stage'), $('overlay'));
     scene.onRemoveBot = (seat) => emit('removeBot', { seat });
+    scene.setView(view);
     if (new URLSearchParams(location.search).has('debug')) window.__scene = scene;
     // your own peek: animate locally at once and tell the table (the server re-broadcasts it)
     scene.onPeekChange = (on) => { $('peek-btn').classList.toggle('on', on); socket.emit('peek', { on }); };
@@ -300,7 +301,51 @@ function renderHint() {
   $('hint-desc').textContent = ev.desc;
   show('hint');
   scene.setHighlight(ev.core);
+  hintCore = ev.core;
 }
+let hintCore = [];
+
+// ---------------- view: first person / third person ----------------
+let view = localStorage.getItem('pn_view') === 'fpp' ? 'fpp' : 'tpp';
+function setView(v) {
+  view = v;
+  localStorage.setItem('pn_view', v);
+  scene?.setView(v);
+  renderViewBtn();
+}
+function renderViewBtn() {
+  $('btn-view').textContent = view === 'tpp' ? '1st person' : '3rd person';
+  $('btn-view').title = `Switch to ${view === 'tpp' ? 'first' : 'third'}-person view (V)`;
+  $('opt-fpp').checked = view === 'fpp';
+}
+renderViewBtn();
+$('btn-view').addEventListener('click', () => setView(view === 'tpp' ? 'fpp' : 'tpp'));
+$('opt-fpp').addEventListener('change', (e) => setView(e.target.checked ? 'fpp' : 'tpp'));
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.repeat || e.key.toLowerCase() !== 'v' || !scene) return;
+  setView(view === 'tpp' ? 'fpp' : 'tpp');
+});
+
+// ---------------- community cards while you look at your hand ----------------
+// While your character holds its cards up, the board is repeated at the top centre of the
+// screen, so you can read both at once.
+let boardStripKey = '';
+const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
+setInterval(() => {
+  const on = !!(scene && state && state.mySeat >= 0 && (scene.peeking || scene.peekAmt > 0.12));
+  $('board-strip').classList.toggle('on', on);
+  if (!on) return;
+  const key = state.board.join() + '|' + hintCore.join();
+  if (key === boardStripKey) return;
+  boardStripKey = key;
+  const cards = Array.from({ length: 5 }, (_, n) => {
+    const c = state.board[n];
+    if (!c) return '<div class="mini-card empty"></div>';
+    const red = c[1] === 'h' || c[1] === 'd';
+    return `<div class="mini-card${red ? ' red' : ''}${hintCore.includes(c) ? ' best' : ''}"><b>${c[0] === 'T' ? '10' : c[0]}</b><i>${SUIT[c[1]]}</i></div>`;
+  }).join('');
+  $('board-strip').innerHTML = `<div class="strip-title">${state.board.length ? 'Community cards' : 'No community cards yet'}</div><div class="strip-cards">${cards}</div>`;
+}, 100);
 
 // ---------------- actions ----------------
 const slider = $('raise-slider');

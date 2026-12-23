@@ -16,8 +16,9 @@ import { findBone, rotateWorld, solveTwoBone } from './ik.js';
 import { avatarId } from '/shared/avatars.js';
 
 const STAND_HEIGHT = 1.62; // fallback sizing when a rig has no hips/head bones
-const HIP_TO_HEAD = 0.6; // hips to head joint: an adult sitting at the table
-export const SEAT_HIP = new THREE.Vector3(0, 0.6, -0.04); // seat-local hip position on the chair
+export const AV_SCALE = 1.35; // characters (and their chairs) are drawn 1.35x life size
+const HIP_TO_HEAD = 0.6 * AV_SCALE; // hips to head joint: an adult sitting at the table
+export const SEAT_HIP = new THREE.Vector3(0, 0.6, -0.04).multiplyScalar(AV_SCALE); // seat-local hip position on the chair
 
 const BONE_MAP = {
   hips: [/^hips$/, /mixamorighips$/, /^pelvis$/],
@@ -122,7 +123,7 @@ export class Avatar {
 
   // World position of the head (for looking at people).
   headWorld(out = new THREE.Vector3()) {
-    if (!this.ready || !this.bones.head) return this.seat.localToWorld(out.set(0, 1.25, 0));
+    if (!this.ready || !this.bones.head) return this.seat.localToWorld(out.set(0, 1.25 * AV_SCALE, 0));
     return this.bones.head.getWorldPosition(out);
   }
 
@@ -161,7 +162,7 @@ export class Avatar {
       const tgt = rest.clone();
       if (pose.grip && pose.grip[arm.side]) tgt.lerp(pose.grip[arm.side], pose.reach);
       // elbows out to the side, down and back
-      const pole = this.seat.localToWorld(new THREE.Vector3(arm.side * 0.7, 0.1, -0.5));
+      const pole = this.seat.localToWorld(new THREE.Vector3(arm.side * 0.7, 0.1, -0.5).multiplyScalar(AV_SCALE));
       solveTwoBone(arm.upper, arm.lower, arm.hand, tgt, pole);
     }
   }

@@ -75,6 +75,7 @@
       <div class="chip-pill"><span class="lbl">Reserve</span><b id="hud-reserve">—</b></div>
       <div class="chip-pill dim"><span class="lbl">Refill in</span><b id="hud-refill">—</b></div>
       <button class="btn gold sm" id="btn-invite" title="Copy a link that brings friends to this table">Invite</button>
+      <button class="btn ghost sm" id="btn-view">1st person</button>
       <button class="btn ghost sm" id="btn-topup" title="Borrow chips from your reserve">＋ Borrow</button>
       <button class="btn ghost sm" id="btn-bot">＋ Bot</button>
       <button class="btn ghost sm" id="btn-kick" title="Kick a bot (or use KICK on a bot's name plate)">− Bot</button>
@@ -84,6 +85,7 @@
       <div class="settings hidden" id="settings">
         <label><input type="checkbox" id="opt-sound" /> Sound effects</label>
         <label><input type="checkbox" id="opt-hint" /> Show best-hand hint</label>
+        <label><input type="checkbox" id="opt-fpp" /> First-person view (V)</label>
         <label><input type="checkbox" id="opt-log" /> Show hand log</label>
       </div>
     </div>
@@ -102,6 +104,8 @@
 
     <button class="peek-btn show-btn hidden" id="show-btn">🂠 Show my cards<small>optional · everyone at the table will see them</small></button>
     <button class="peek-btn hidden" id="peek-btn">👁 Look at cards<small>tap, or hold · Space · click your cards</small></button>
+
+    <div class="board-strip" id="board-strip"></div>
 
     <div class="hint hidden" id="hint">
       <div class="hint-kicker">Your best hand</div>

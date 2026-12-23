@@ -105,6 +105,19 @@ button { font: inherit; cursor: pointer; }
 
 .hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); text-align: center; padding: 8px 20px 10px; border-radius: 14px;
   background: linear-gradient(180deg, rgba(40, 30, 10, 0.85), rgba(15, 12, 6, 0.85)); border: 1px solid rgba(255, 205, 110, 0.55); box-shadow: 0 0 26px rgba(255, 190, 60, 0.35); pointer-events: none; }
+/* community cards repeated at the top centre while you look at your own cards */
+.board-strip { position: absolute; left: 50%; top: 68px; transform: translate(-50%, -12px); opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s;
+  padding: 8px 14px 10px; border-radius: 14px; background: rgba(10, 8, 9, 0.82); border: 1px solid rgba(255, 205, 110, 0.35); backdrop-filter: blur(6px); z-index: 3; text-align: center; }
+.board-strip.on { opacity: 1; transform: translate(-50%, 0); }
+.strip-title { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.strip-cards { display: flex; gap: 8px; justify-content: center; }
+.mini-card { width: 52px; height: 74px; border-radius: 7px; background: linear-gradient(180deg, #fffdf6, #ece4d2); color: #15151a; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5); font-family: Georgia, serif; }
+.mini-card b { font-size: 24px; line-height: 1; }
+.mini-card i { font-style: normal; font-size: 24px; line-height: 1.1; }
+.mini-card.red { color: #c3121c; }
+.mini-card.best { box-shadow: 0 0 0 2px #ffd36b, 0 0 14px rgba(255, 211, 107, 0.75); }
+.mini-card.empty { background: rgba(255, 255, 255, 0.05); border: 1px dashed rgba(255, 255, 255, 0.18); box-shadow: none; }
 .hint-kicker { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
 .hint-name { font-family: Georgia, serif; font-size: 22px; color: #ffd36b; font-weight: 700; }
 .hint-desc { font-size: 13px; color: #eadfc6; }
