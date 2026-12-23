@@ -1,6 +1,6 @@
 # Poker Night
 
-No-risk paper-money **Texas Hold'em** (no-limit) played from a first-person seat at a 3D table.
+No-risk paper-money **Texas Hold'em** (no-limit) played in third person: you see your own character from behind, seated at a 3D table.
 
 ## Run
 
@@ -44,7 +44,7 @@ UPSTASH_REDIS_REST_URL=... UPSTASH_REDIS_REST_TOKEN=... npm run import-accounts
 | 9 seats, 20-second turn timer (auto check/fold), legal-only action buttons | `server/poker/table.js`, `public/js/app.js` |
 | Crash-safe chips: each seated player's table chips are recorded and refunded on the next start | `setSeated` / `refundSeated` in `server/store.js` |
 | Bots (Monte Carlo equity + pot odds + personality) | `server/poker/bot.js` |
-| First-person 3D table, a small spotlight on every occupied seat and a bright one on whoever is acting, cards and chips. Kick a bot with *− Bot* or the KICK tag on its seat | `public/js/scene.js`, `public/js/textures.js` |
+| Third-person 3D table (camera behind your character; it fades to see-through while you read your cards), a small spotlight on every occupied seat and a bright one on whoever is acting, cards and chips. Kick a bot with *− Bot* or the KICK tag on its seat | `public/js/scene.js`, `public/js/textures.js` |
 | **Private hand hint**: your best hand so far, with its cards glowing (only your client ever sees your cards) | `renderHint()` in `public/js/app.js` |
 
 Data lives in `data/users.json`, or in Upstash Redis when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set. Settings: `PORT` (default 3000), `RESET_HOUR` (default 6, server time zone, set with `TZ`),

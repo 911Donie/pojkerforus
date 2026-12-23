@@ -67,7 +67,9 @@ export class Avatar {
       o.castShadow = true; o.receiveShadow = true;
       o.frustumCulled = false; // skinned bounds don't follow the pose
       const m = o.material;
-      if (m && 'roughness' in m) { o.material = m.clone(); o.material.roughness = Math.max(0.45, m.roughness); o.material.metalness = Math.min(0.2, m.metalness); }
+      if (!m || Array.isArray(m)) return;
+      o.material = m.clone(); // per avatar, so fading one character doesn't fade the others
+      if ('roughness' in m) { o.material.roughness = Math.max(0.45, m.roughness); o.material.metalness = Math.min(0.2, m.metalness); }
     });
     this.root.add(model);
     this.model = model;
@@ -118,7 +120,7 @@ export class Avatar {
     this.ready = true;
   }
 
-  // World position of the head (for the first-person camera and for looking at people).
+  // World position of the head (for looking at people).
   headWorld(out = new THREE.Vector3()) {
     if (!this.ready || !this.bones.head) return this.seat.localToWorld(out.set(0, 1.25, 0));
     return this.bones.head.getWorldPosition(out);
@@ -162,6 +164,22 @@ export class Avatar {
       const pole = this.seat.localToWorld(new THREE.Vector3(arm.side * 0.7, 0.1, -0.5));
       solveTwoBone(arm.upper, arm.lower, arm.hand, tgt, pole);
     }
+  }
+
+  // Fade the whole character (1 = solid). Used on your own character while the third-person
+  // camera looks past its head at the cards in its hands.
+  setOpacity(a) {
+    if (!this.model || a === this.opacity) return;
+    this.opacity = a;
+    const solid = a >= 0.999;
+    this.model.traverse((o) => {
+      if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+      const m = o.material;
+      if (m.transparent !== !solid) { m.transparent = !solid; m.needsUpdate = true; }
+      m.opacity = a;
+      m.depthWrite = solid;
+      o.castShadow = solid;
+    });
   }
 
   dispose() {

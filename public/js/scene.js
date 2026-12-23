@@ -1,4 +1,4 @@
-// First-person 3D poker room. You sit at the near middle of the rail as your chosen avatar;
+// Third-person 3D poker room. You sit at the near middle of the rail as your chosen avatar;
 // eight more seats wrap around the table and the puppet dealer stands at the far side.
 import * as THREE from 'three';
 import {
@@ -40,7 +40,12 @@ const LAYOUT = SEAT_ANGLES.map((d, k) => ({
   seat: edgeAt(d, -(RAIL + SEAT_BACK)), cards: edgeAt(d, 0.2), bet: edgeAt(d, 0.44),
   stack: edgeAt(d + (k === 0 ? 14 : 9), 0.17), btn: edgeAt(d - (k === 0 ? 14 : 11), 0.3), deg: d,
 }));
-const EYE = new THREE.Vector3(0, 1.24, LAYOUT[0].seat[1] + 0.06);
+const EYE = new THREE.Vector3(0, 1.24, LAYOUT[0].seat[1] + 0.06); // your character's eyes
+// Third-person camera: behind and above your character, looking over its head at the table.
+// While you hold your cards up it rises over the head and looks down into your hands, and
+// your character fades to see-through (only on your screen) so its head doesn't hide them.
+const CAM_BACK = new THREE.Vector3(0, 2.2, LAYOUT[0].seat[1] + 1.25);
+const CAM_PEEK = new THREE.Vector3(0.1, 1.8, LAYOUT[0].seat[1] + 0.1);
 const POT_POS = new THREE.Vector3(0, TY, 0.17 * SIZE);
 const MUCK_POS = new THREE.Vector3(0.24 * SIZE, TY + 0.002, -0.5 * SIZE);
 const BOARD_Z = -0.08 * SIZE;
@@ -386,6 +391,12 @@ export class TableScene {
       if (k === 0) { spot.position.set(0, 2.6, EYE.z - 0.4); spot.target.position.set(0, TY, LAYOUT[0].cards[1]); }
       else { spot.position.set(x * 0.72, 2.45, z * 0.72); spot.target.position.set(x, 0.95, z); }
       this.scene.add(spot, spot.target);
+      if (k === 0) {
+        // the camera sits behind you: a soft light from behind so your character isn't a silhouette
+        const fill = new THREE.PointLight('#ffe0b8', 2.2, 2.6, 1.6);
+        fill.position.set(0, 2.0, z + 0.75);
+        this.scene.add(fill);
+      }
       let beam = null;
       if (k !== 0) {
         beam = new THREE.Mesh(
@@ -556,7 +567,7 @@ export class TableScene {
       const so = this.seatObjs[this.rel(i)];
       so.seatIndex = i;
       // you are seat k = 0 when seated; as a spectator that chair shows whoever sits there
-      const firstPerson = so.k === 0 && st.mySeat >= 0;
+      const firstPerson = false; // third person: your own character is drawn in full
       const key = s ? `${s.avatar}|${firstPerson}` : '';
       if (so.avatarKey !== key) {
         so.avatar?.dispose();
@@ -827,8 +838,8 @@ export class TableScene {
     const now = performance.now();
     const st = this.state;
 
-    // camera: your avatar's eyes; lean in on your turn, glance down at your cards while
-    // holding them up (the board stays in view above them)
+    // camera: third person behind your character; edge in on your turn, move over the
+    // shoulder to your cards while holding them up (the board stays in view above them)
     const myTurn = st && st.mySeat >= 0 && st.toAct === st.mySeat;
     this.lean += ((myTurn ? 1 : 0) - this.lean) * (1 - Math.exp(-dt * 3));
     const mineCurve = st && st.mySeat >= 0 ? peekCurve(this.peeks.get(st.mySeat), this.serverNow()) : null;
@@ -836,9 +847,15 @@ export class TableScene {
     this.look.yaw += (this.look.tyaw - this.look.yaw) * (1 - Math.exp(-dt * 8));
     this.look.pitch += (this.look.tpitch - this.look.pitch) * (1 - Math.exp(-dt * 8));
     const pk = this.peekAmt;
-    this.camera.position.set(Math.sin(t * 0.4) * 0.006, EYE.y + Math.sin(t * 0.9) * 0.004 - this.lean * 0.03 - pk * 0.05, EYE.z - this.lean * 0.06 - pk * 0.06);
+    const ps = smooth(pk);
+    this.camera.position.copy(CAM_BACK).lerp(CAM_PEEK, ps);
+    this.camera.position.x += Math.sin(t * 0.4) * 0.006;
+    this.camera.position.y += Math.sin(t * 0.9) * 0.004 - this.lean * 0.05;
+    this.camera.position.z -= this.lean * 0.12;
     const heldAt = this.seatObjs[0].root.localToWorld(HELD_LOCAL.center.clone());
-    this.camera.lookAt(LOOK.clone().lerp(heldAt, pk * 0.5));
+    this.camera.lookAt(LOOK.clone().lerp(heldAt, ps * 0.82));
+    // your own character turns see-through while you read your cards, so its head doesn't hide them
+    this.seatObjs[0].avatar?.setOpacity(st && st.mySeat >= 0 ? 1 - 0.82 * ps : 1);
     this.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), -this.look.yaw * (1 - pk));
     this.camera.rotateX(-this.look.pitch * (1 - pk));
     if (this.debugCam) { this.camera.position.copy(this.debugCam.pos); this.camera.lookAt(this.debugCam.look); }
@@ -936,7 +953,7 @@ export class TableScene {
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(so.root.quaternion); // seat +x = holder's left
       for (const side of [1, -1]) {
         // at rest the forearms lie on the rail, wide apart (out of your own line of sight)
-        const wide = so.k === 0 ? 0.34 : 0.22;
+        const wide = 0.22;
         rest[side] = so.root.localToWorld(new THREE.Vector3(side * wide, TY + 0.13 + Math.sin(t * 1.3 + side + so.k) * 0.004, RAIL + SEAT_BACK - 0.1));
         const c = cards?.[side === 1 ? 0 : 1];
         if (c) {
