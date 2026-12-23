@@ -29,8 +29,11 @@ async function authSubmit(e, url) {
   const body = Object.fromEntries(new FormData(e.target));
   $('auth-error').textContent = '';
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json();
+    let r;
+    try {
+      r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch { throw new Error("Can't reach the Poker Night server. Make sure it's running, then try again."); }
+    const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Something went wrong');
     token = j.token;
     localStorage.setItem('pn_token', token);
