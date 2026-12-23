@@ -1,0 +1,7 @@
+node_modules/
+data/
+
+# source art (the game loads the optimized copies in public/models/)
+/*.blend
+/*.blend1
+/*.glb
