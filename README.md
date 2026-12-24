@@ -14,6 +14,8 @@ Others on your network can join at `http://<your-ip>:3000`.
 
 ## Play online with friends (free: Render + Upstash)
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/911Donie/pojkerforus)
+
 The game keeps a live connection open to every player, so it needs a host that runs a server all the time. Vercel and other serverless hosts can't do that. Render's free plan can.
 
 1. **Database for accounts.** Sign up at [upstash.com](https://upstash.com), create a free **Redis** database, open it, and copy the **REST URL** and **REST token** (under *REST API*). Render's free disk is wiped on every restart, so accounts live here instead.
